@@ -1,0 +1,77 @@
+{
+  "brand": "Ghar ka Sauda Assistant",
+  "networks": [
+    {
+      "name": "ghar_ka_sauda",
+      "front_man": "sauda_assistant",
+      "hocon": "./ghar_ka_sauda.network.json",
+      "description": "Compares a grocery list at two demo shops, exposes hidden delivery fees and places a simulated order after approval.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "Cheeni, patti aur doodh chahiye, budget 1500. Best deal do.",
+        "Compare 5 kg flour and 2 dozen eggs.",
+        "Order from the cheapest shop.",
+        "Can you take a real card payment?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://openrouter.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://openrouter.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "ghar_ka_sauda",
+    "front_man": "sauda_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1f6f4a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "ghar_ka_sauda",
+        "front_man": "sauda_assistant",
+        "aliases": [
+          "ghar_ka_sauda",
+          "sauda_assistant"
+        ],
+        "url": "ghar_ka_sauda"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_grocery_state",
+      "compare_shops",
+      "place_demo_order"
+    ]
+  }
+}

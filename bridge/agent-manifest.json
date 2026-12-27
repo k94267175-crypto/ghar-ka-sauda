@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "ghar_ka_sauda"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}
