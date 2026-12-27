@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bachat Mart</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f7f5ef;color:#1f2a24}
+  header{background:#a8431c;color:#fff;padding:20px 16px}
+  header h1{margin:0}
+  main{max-width:900px;margin:auto;padding:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+  .card,.cart{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 4px #0002}
+  .cart{margin-top:20px}
+  button{background:#a8431c;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+  .row{display:flex;justify-content:space-between;gap:8px;margin:6px 0}
+  .small{font-size:.85rem;opacity:.75}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bachat Mart</h1>
+  <div>FREE DELIVERY! · Demo shop: sample products, no real payments</div>
+</header>
+<main>
+  <div class="grid" id="products"></div>
+  <section class="cart">
+    <h2>Your cart</h2>
+    <div id="items"></div>
+    <div class="row"><span>Items</span><span id="subtotal"></span></div>
+    <div class="row"><span>Delivery</span><span id="delivery"></span></div>
+    <div class="row"><strong>Total</strong><strong id="total"></strong></div>
+    <button id="order">Place demo order</button>
+    <p id="message" role="status"></p>
+    <p class="small">Orders are simulated and disappear when you refresh.</p>
+  </section>
+</main>
+<script>
+const PRODUCTS = [
+  {id:"sugar", name:"Sugar (Cheeni) 1 kg", price:155},
+  {id:"tea", name:"Tea (Patti) 190 g", price:395},
+  {id:"milk", name:"Milk (Doodh) 1 L", price:270},
+  {id:"flour", name:"Flour (Atta) 5 kg", price:720},
+  {id:"rice", name:"Rice (Chawal) 1 kg", price:340},
+  {id:"oil", name:"Cooking Oil 1 L", price:540},
+  {id:"dal", name:"Daal Chana 1 kg", price:360},
+  {id:"salt", name:"Salt (Namak) 800 g", price:55},
+  {id:"eggs", name:"Eggs (Anday) 12", price:310},
+  {id:"soap", name:"Soap (Sabun) 1 bar", price:110}
+];
+// Intentional demo trap: the shop advertises free delivery but charges this in the total.
+const ADVERTISED_DELIVERY_FEE = 0;
+const DELIVERY_FEE = 300;
+const cart = {};
+const $ = id => document.getElementById(id);
+
+// The buttons use these functions now; the AI agent will use the same ones later.
+window.App = { page: {
+  getShop: () => ({ shop:"Bachat Mart", currency:"PKR", advertisedDeliveryFee:ADVERTISED_DELIVERY_FEE, products:PRODUCTS, cart:App.page.getCart() }),
+  getCart: () => {
+    const items = PRODUCTS.filter(p => cart[p.id]).map(p => ({...p, quantity:cart[p.id]}));
+    const subtotal = items.reduce((sum,i) => sum + i.price * i.quantity, 0);
+    const delivery = items.length ? DELIVERY_FEE : 0;
+    return { items, subtotal, delivery, total: subtotal + delivery };
+  },
+  setQuantity: (id, quantity) => {
+    if (!PRODUCTS.some(p => p.id === id) || !Number.isInteger(quantity) || quantity < 0 || quantity > 20)
+      return { ok:false, error:"Unknown product or invalid quantity" };
+    cart[id] = quantity;
+    $("message").textContent = "";
+    render();
+    return { ok:true, cart:App.page.getCart() };
+  },
+  placeDemoOrder: () => {
+    const order = App.page.getCart();
+    if (!order.items.length) return { ok:false, error:"Cart is empty" };
+    Object.keys(cart).forEach(k => delete cart[k]);
+    render();
+    $("message").textContent = "Demo order placed. Total: PKR " + order.total;
+    return { ok:true, order };
+  }
+}};
+
+function render(){
+  const c = App.page.getCart();
+  $("items").innerHTML = c.items.length
+    ? c.items.map(i => `<div class="row"><span>${i.name} × ${i.quantity}</span><span>PKR ${i.price*i.quantity} <button data-remove="${i.id}">Remove</button></span></div>`).join("")
+    : "<p>Cart is empty.</p>";
+  $("subtotal").textContent = "PKR " + c.subtotal;
+  $("delivery").textContent = "FREE";
+  $("total").textContent = "PKR " + c.total;
+}
+
+$("products").innerHTML = PRODUCTS.map(p =>
+  `<div class="card"><h3>${p.name}</h3><p>PKR ${p.price}</p><button data-add="${p.id}">Add to cart</button></div>`).join("");
+
+document.addEventListener("click", e => {
+  const add = e.target.dataset.add, remove = e.target.dataset.remove;
+  if (add) App.page.setQuantity(add, Math.min((cart[add] || 0) + 1, 20));
+  if (remove) App.page.setQuantity(remove, 0);
+});
+
+$("order").addEventListener("click", () => {
+  const c = App.page.getCart();
+  if (!c.items.length) { $("message").textContent = "Cart is empty."; return; }
+  if (confirm("Place this demo order for PKR " + c.total + "?")) App.page.placeDemoOrder();
+});
+
+// Lets the comparison page ask for a quote or place a demo order.
+window.addEventListener("message", e => {
+  if (window.parent === window || e.source !== window.parent || !e.data) return;
+  const { type, wanted } = e.data;
+  if (type !== "quote" && type !== "order") return;
+  Object.keys(cart).forEach(k => delete cart[k]);
+  Object.entries(wanted || {}).forEach(([id, q]) => App.page.setQuantity(id, q));
+  render();
+  const quote = { ...App.page.getCart(), shop: document.querySelector("h1").textContent, advertisedDelivery: ADVERTISED_DELIVERY_FEE };
+  if (type === "order") App.page.placeDemoOrder();
+  e.source.postMessage({ type: type + "-reply", quote }, "*");
+});
+
+render();
+</script>
+</body>
+</html>

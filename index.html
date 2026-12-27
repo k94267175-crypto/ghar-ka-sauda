@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghar ka Sauda</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f7f5ef;color:#1f2a24}
+main{max-width:800px;margin:auto;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.box{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 4px #0002;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:8px;margin:6px 0}
+input{width:70px}
+button{background:#1f6f4a;color:#fff;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}
+.bad{border:2px solid #b3261e}.good{border:2px solid #1f6f4a}
+iframe{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Ghar ka Sauda</h1>
+<p><strong>Household Grocery Checker</strong></p>
+<p>Compare the real total at two demo shops. Sample data, no real payments.</p>
+<div class="box">
+  <div id="list"></div>
+  <div class="row"><label for="budget">Budget (PKR)</label><input id="budget" type="number" value="1500" min="0"></div>
+  <button id="compare">Compare shops</button>
+</div>
+<p id="verdict" role="status"></p>
+<div class="grid" id="results"></div>
+<iframe id="s1" src="shop1/index.html" title="Shop 1"></iframe>
+<iframe id="s2" src="shop2/index.html" title="Shop 2"></iframe>
+</main>
+<script>
+const ITEMS = {sugar:"Sugar (Cheeni) 1 kg", tea:"Tea (Patti) 190 g", milk:"Milk (Doodh) 1 L", flour:"Flour (Atta) 5 kg", rice:"Rice (Chawal) 1 kg", oil:"Cooking Oil 1 L", dal:"Split Chickpeas (Daal Chana) 1 kg", salt:"Salt (Namak) 800 g", eggs:"Eggs (Anday) 12", soap:"Soap (Sabun) 1 bar"};
+const DEFAULTS = {sugar:1, tea:1, milk:1};
+const $ = id => document.getElementById(id);
+$("list").innerHTML = Object.entries(ITEMS).map(([id,name]) =>
+  `<div class="row"><label for="q-${id}">${name}</label><input id="q-${id}" type="number" min="0" max="20" value="${DEFAULTS[id]||0}"></div>`).join("");
+
+function ask(frame, type, wanted){
+  return new Promise((resolve, reject) => {
+    const done = e => {
+      if (e.source !== frame.contentWindow || e.data?.type !== type + "-reply") return;
+      clearTimeout(timer); removeEventListener("message", done); resolve(e.data.quote);
+    };
+    const timer = setTimeout(() => { removeEventListener("message", done); reject(); }, 3000);
+    addEventListener("message", done);
+    frame.contentWindow.postMessage({type, wanted}, "*");
+  });
+}
+
+// The check is plain code, not AI: checkout total minus items minus advertised fee.
+function audit(q){
+  const subtotal = q.items.reduce((s,i) => s + i.price*i.quantity, 0);
+  return {...q, subtotal, shown: subtotal + q.advertisedDelivery, hidden: q.total - subtotal - q.advertisedDelivery};
+}
+
+function clearResults(){ $("results").innerHTML = ""; $("verdict").textContent = ""; }
+$("list").addEventListener("input", clearResults);
+$("budget").addEventListener("input", clearResults);
+
+$("compare").addEventListener("click", async () => {
+  clearResults();
+  const wanted = {};
+  for (const id in ITEMS){
+    const n = Number($("q-"+id).value);
+    if (!Number.isInteger(n) || n < 0 || n > 20) { $("verdict").textContent = "Enter a quantity from 0 to 20."; return; }
+    if (n) wanted[id] = n;
+  }
+  if (!Object.keys(wanted).length) { $("verdict").textContent = "Choose at least one item."; return; }
+  const budget = Number($("budget").value);
+  let quotes;
+  try {
+    quotes = (await Promise.all([$("s1"), $("s2")].map(async f => ({...audit(await ask(f,"quote",wanted)), frame:f}))));
+  } catch { $("verdict").textContent = "A shop did not reply. Refresh the page."; return; }
+  const best = quotes.reduce((a,b) => b.total < a.total ? b : a);
+  const lure = quotes.reduce((a,b) => b.shown < a.shown ? b : a);
+  let text = `${best.shop} is really the cheapest: PKR ${best.total}.`;
+  if (lure.hidden > 0 && lure !== best) text += ` ${lure.shop} looks cheaper (PKR ${lure.shown}), but it adds a hidden fee of PKR ${lure.hidden}.`;
+  if (best.total > budget) text += ` That is PKR ${best.total - budget} over your budget, so it cannot be ordered.`;
+  $("verdict").textContent = text;
+  $("results").innerHTML = quotes.map(q => `<div class="box ${q.hidden>0?"bad":q===best?"good":""}">
+    <h2>${q.shop}</h2>
+    ${q.items.map(i => `<div class="row"><span>${ITEMS[i.id]} × ${i.quantity}</span><span>${i.price*i.quantity}</span></div>`).join("")}
+    <div class="row"><span>Advertised delivery</span><span>${q.advertisedDelivery || "FREE"}</span></div>
+    ${q.hidden>0 ? `<div class="row"><strong>⚠ Hidden fee</strong><strong>${q.hidden}</strong></div>` : ""}
+    <div class="row"><strong>Real total</strong><strong>PKR ${q.total}</strong></div></div>`).join("");
+  if (best.total <= budget){
+    const b = document.createElement("button");
+    b.textContent = `Approve demo order: ${best.shop}`;
+    b.onclick = async () => {
+      if (!confirm(`${best.shop}: Place a demo order for PKR ${best.total}?`)) return;
+      b.disabled = true;
+      try { await ask(best.frame,"order",wanted); $("verdict").textContent = `Demo order placed: ${best.shop}, PKR ${best.total}.`; }
+      catch { $("verdict").textContent = "The order result is unknown."; }
+    };
+    $("results").append(b);
+  }
+});
+</script>
+</body>
+</html>
